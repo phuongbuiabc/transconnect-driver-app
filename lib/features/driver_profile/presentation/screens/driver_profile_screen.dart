@@ -42,16 +42,6 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Xin chào,\n' + (widget.fullName),
-          style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 12),
-        const Text(
-          'Hoàn thiện hồ sơ để kết nối với đơn vị vận tải.',
-          style: TextStyle(color: Color(0xFF66666B), height: 1.5),
-        ),
-        const SizedBox(height: 24),
         if (rejected && driver?.reviewNote != null)
           Notice(driver!.reviewNote!, failure: true),
         if (driver == null || rejected)
@@ -63,9 +53,12 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                 children: [
                   const Icon(Icons.badge_outlined, color: red, size: 40),
                   const SizedBox(height: 16),
-                  const Text(
-                    'Đăng ký hồ sơ tài xế',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                  Text(
+                    rejected ? 'Sửa và gửi lại hồ sơ' : 'Đăng ký hồ sơ tài xế',
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   const Text(
@@ -127,10 +120,10 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                 const SizedBox(height: 16),
                 Notice(
                   approved
-                      ? 'Bạn có thể chấp nhận lời mời cộng tác ở mục Lời mời.'
+                      ? 'Bạn có thể nhận lời mời cộng tác ở mục Cộng tác.'
                       : rejected
-                      ? 'Vui lòng liên hệ đơn vị vận tải hoặc quản trị nền tảng để được hướng dẫn.'
-                      : 'Hồ sơ đã được tiếp nhận. Kéo xuống để cập nhật kết quả xét duyệt.',
+                      ? 'Sửa thông tin theo ghi chú xét duyệt rồi gửi lại hồ sơ.'
+                      : 'Hồ sơ đã được tiếp nhận. Kéo xuống hoặc bấm làm mới để cập nhật kết quả.',
                 ),
                 if ((driver.reviewNote ?? '').isNotEmpty) ...[
                   const SizedBox(height: 20),
@@ -144,23 +137,6 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
               ],
             ),
           ),
-        const SizedBox(height: 24),
-        const Panel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Các bước tham gia',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              SizedBox(height: 18),
-              Text(
-                '01   Xác thực email\n\n02   Nộp hồ sơ và chờ xét duyệt\n\n03   Nhận lời mời cộng tác từ nhà xe',
-                style: TextStyle(height: 1.6),
-              ),
-            ],
-          ),
-        ),
       ],
     );
   }

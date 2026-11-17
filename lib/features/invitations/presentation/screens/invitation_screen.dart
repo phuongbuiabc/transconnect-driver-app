@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:transconnect_driver_app/features/invitations/presentation/controllers/invitation_controller.dart';
-import 'package:transconnect_driver_app/shared/theme/app_colors.dart';
 import 'package:transconnect_driver_app/shared/widgets/panel.dart';
 import 'package:transconnect_driver_app/shared/widgets/notice.dart';
 import 'package:transconnect_driver_app/shared/validation/form_validators.dart';
@@ -33,15 +32,10 @@ class _InvitationScreenState extends State<InvitationScreen> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       const Text(
-        'Lời mời cộng tác',
-        style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
-      ),
-      const SizedBox(height: 12),
-      const Text(
-        'Sử dụng mã lời mời từ email của đơn vị vận tải.',
+        'Dùng khi lời mời chưa hiện trong danh sách. Mã chỉ hợp lệ với đúng email tài khoản này.',
         style: TextStyle(color: Color(0xFF66666B), height: 1.5),
       ),
-      const SizedBox(height: 24),
+      const SizedBox(height: 16),
       if (!widget.canAccept)
         const Notice(
           'Hồ sơ tài xế cần được duyệt trước khi bạn chấp nhận lời mời.',
@@ -53,8 +47,6 @@ class _InvitationScreenState extends State<InvitationScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.handshake_outlined, color: red, size: 44),
-                const SizedBox(height: 20),
                 TextFormField(
                   controller: token,
                   maxLength: 128,
@@ -85,30 +77,8 @@ class _InvitationScreenState extends State<InvitationScreen> {
           ),
         ),
       if (widget.api.receipt != null) ...[
-        const SizedBox(height: 20),
-        Panel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(
-                Icons.check_circle_outline,
-                color: Color(0xFF21803D),
-                size: 36,
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Đã chấp nhận lời mời',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 12),
-              const Text('Mã đơn vị vận tải'),
-              SelectableText(widget.api.receipt!.organizationId),
-              const SizedBox(height: 12),
-              const Text('Mã cộng tác'),
-              SelectableText(widget.api.receipt!.id),
-            ],
-          ),
-        ),
+        const SizedBox(height: 16),
+        const Notice('Đã nhận lời mời. Danh sách cộng tác đã được cập nhật.'),
       ],
     ],
   );

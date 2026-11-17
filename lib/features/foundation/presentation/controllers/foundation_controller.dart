@@ -47,6 +47,7 @@ class FoundationController extends ChangeNotifier {
       reviews = history;
       documents = versions;
       documentError = docError;
+      loaded = true;
     } catch (failure) {
       if (started == _revision) error = failure.toString();
     } finally {
@@ -79,6 +80,17 @@ class FoundationController extends ChangeNotifier {
 
   Future<void> updateContact(String id, String phone, String address) =>
       run(id, () => repository.updateContact(phone, address));
+  bool loaded = false;
+  bool get hasActiveCollaboration => collaborations.any((x) => x.isActive);
+
+  /// Invitations the driver can act on now: open e-mail invitations and pending direct ones.
+  int get openInvitationCount =>
+      invitations.where((x) => x.isDriver && x.isOpen()).length +
+      collaborations.where((x) => x.isPending()).length;
+  Future<void> acceptInvitation(String driverId, String invitationId) =>
+      run(driverId, () => repository.acceptInvitation(invitationId));
+  Future<void> acceptCollaboration(String driverId, String engagementId) =>
+      run(driverId, () => repository.acceptCollaboration(engagementId));
   Future<void> end(String id, Collaboration item) =>
       run(id, () => repository.end(item));
   Future<void> upload(String id, List<int> bytes, String name) =>
@@ -97,6 +109,7 @@ class FoundationController extends ChangeNotifier {
     reviews = [];
     documents = [];
     contact = null;
+    loaded = false;
     error = null;
     documentError = null;
     loading = false;

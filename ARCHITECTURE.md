@@ -64,3 +64,7 @@ Thêm feature: chốt contract/quyền theo Docs → model/repository → contro
 `features/places` sở hữu TransportPlace (id/version/lat/lon), PlacesRepository và PlacesController; shell chỉ compose màn hình/điều hướng. Tra cứu authenticated `/locations/shared` qua SessionClient, guard revision/generation và dispose; không thêm booking API. `shared/widgets/map_actions.dart` chỉ tạo URI WGS84 và mở ứng dụng ngoài, không HTTP/token. `AdaptiveScaffold` dùng Material NavigationBar dưới 720dp, NavigationRail từ 720dp. Theme light/dark theo hệ thống, đỏ/vàng VieGo. Source độc lập mỗi repo, không import chéo.
 
 `tool/preview.dart` chỉ là entrypoint visual fixture riêng (`flutter run -t tool/preview.dart`), production vẫn `lib/main.dart`; không dùng fixture để nghiệm thu API/live data.
+
+## FLOW-UI-01 — 10/11/2026
+
+Shell có 5 tab: **Trang chính** (`app/navigation/driver_home.dart`, compose xác thực email/hồ sơ theo `DriverController.stage`: verifyEmail → submitProfile/rejected → pendingReview → awaitingInvitation → collaborating), **Cộng tác** (`foundation/.../collaboration_section.dart`, nhận lời mời bằng nút qua `POST drivers/invitations/{id}/accept` và `drivers/me/collaborations/{id}/accept`; token email nằm trong mục mở rộng), **Giấy tờ** (`documents_section.dart`, GPLX demo NOT_VERIFIED), **Địa điểm** (giữ nguyên nền điểm VieGo) và **Tài khoản** (account + `contact_section.dart` liên hệ/lịch sử duyệt). `DriverController.load` tải foundation sau hồ sơ; stage chỉ suy từ dữ liệu server, BE vẫn kiểm tra quyền. `FoundationScreen` cũ đã tách thành ba section trên.

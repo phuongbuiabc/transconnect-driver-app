@@ -34,6 +34,19 @@ class FoundationRepository {
         body: {'contactPhone': phone, 'contactAddress': address},
         decode: (_) {},
       );
+
+  /// Signed-in acceptance; the server matches the verified account e-mail.
+  Future<void> acceptInvitation(String invitationId) => session.request<void>(
+    'POST',
+    'drivers/invitations/$invitationId/accept',
+    decode: (_) {},
+  );
+  Future<void> acceptCollaboration(String engagementId) =>
+      session.request<void>(
+        'POST',
+        'drivers/me/collaborations/$engagementId/accept',
+        decode: (_) {},
+      );
   Future<void> end(Collaboration item) => session.request<void>(
     'DELETE',
     'organizations/${item.organizationId}/drivers/${item.id}',

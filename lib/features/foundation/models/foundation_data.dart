@@ -2,15 +2,34 @@ import '../../../core/network/json.dart';
 
 class Collaboration {
   final String id, organizationId, organizationName;
-  final String? acceptedAt, endedAt, revokedAt;
+  final String? expiresAt, acceptedAt, endedAt, revokedAt;
   const Collaboration(
     this.id,
     this.organizationId,
     this.organizationName,
     this.acceptedAt,
     this.endedAt,
-    this.revokedAt,
-  );
+    this.revokedAt, {
+    this.expiresAt,
+  });
+  bool get isActive =>
+      acceptedAt != null && endedAt == null && revokedAt == null;
+  bool isPending([DateTime? now]) =>
+      acceptedAt == null &&
+      endedAt == null &&
+      revokedAt == null &&
+      (expiresAt == null ||
+          (DateTime.tryParse(expiresAt!)?.isAfter(now ?? DateTime.now()) ??
+              true));
+  String get label => endedAt != null
+      ? 'Đã kết thúc'
+      : revokedAt != null
+      ? 'Đã thu hồi'
+      : acceptedAt != null
+      ? 'Đang cộng tác'
+      : isPending()
+      ? 'Chờ bạn nhận'
+      : 'Hết hạn';
   factory Collaboration.fromJson(Object? value) {
     final json = decodeObject(value);
     return Collaboration(
@@ -20,6 +39,7 @@ class Collaboration {
       json['acceptedAt'] as String?,
       json['endedAt'] as String?,
       json['revokedAt'] as String?,
+      expiresAt: json['expiresAt'] as String?,
     );
   }
 }
@@ -35,6 +55,18 @@ class ReceivedInvitation {
     this.acceptedAt,
     this.revokedAt,
   );
+  bool get isDriver => role == 'Driver';
+  bool isOpen([DateTime? now]) =>
+      acceptedAt == null &&
+      revokedAt == null &&
+      (DateTime.tryParse(expiresAt)?.isAfter(now ?? DateTime.now()) ?? true);
+  String get label => acceptedAt != null
+      ? 'Đã nhận'
+      : revokedAt != null
+      ? 'Đã thu hồi'
+      : isOpen()
+      ? 'Chờ bạn nhận'
+      : 'Hết hạn';
   factory ReceivedInvitation.fromJson(Object? value) {
     final json = decodeObject(value);
     return ReceivedInvitation(

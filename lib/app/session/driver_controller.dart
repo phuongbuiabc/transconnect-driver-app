@@ -12,6 +12,16 @@ import '../../features/invitations/presentation/controllers/invitation_controlle
 import '../../features/foundation/data/foundation_repository.dart';
 import '../../features/foundation/presentation/controllers/foundation_controller.dart';
 
+/// Where the driver stands in onboarding; derived from server data only.
+enum DriverStage {
+  verifyEmail,
+  submitProfile,
+  pendingReview,
+  rejected,
+  awaitingInvitation,
+  collaborating,
+}
+
 /// Composition of independent auth, profile and invitation controllers.
 class DriverController extends AuthController {
   late final DriverProfileController profiles;
@@ -30,12 +40,43 @@ class DriverController extends AuthController {
        ) {
     profiles = DriverProfileController(DriverProfileRepository(session))
       ..addListener(changed);
-    foundation = FoundationController(FoundationRepository(session));
-    invitations = InvitationController(InvitationRepository(session))
+    foundation = FoundationController(FoundationRepository(session))
       ..addListener(changed);
+    invitations = InvitationController(InvitationRepository(session))
+      ..addListener(_invitationChanged);
   }
   DriverProfile? get driver => profiles.profile;
   bool get canAccept => verified && driver?.isApproved == true;
+  DriverStage get stage {
+    if (!verified) return DriverStage.verifyEmail;
+    final profile = driver;
+    if (profile == null) return DriverStage.submitProfile;
+    if (profile.reviewStatus == 'Rejected') return DriverStage.rejected;
+    if (!profile.isApproved) return DriverStage.pendingReview;
+    return foundation.hasActiveCollaboration
+        ? DriverStage.collaborating
+        : DriverStage.awaitingInvitation;
+  }
+
+  /// Reload collaboration data after a token acceptance changed it on the server.
+  void _invitationChanged() {
+    final profile = driver;
+    if (invitations.receipt != null && profile != null) {
+      foundation.load(profile.id);
+    }
+    changed();
+  }
+
+  /// Refresh the foundation data (collaborations, invitations, documents).
+  Future<void> loadFoundation() async {
+    final profile = driver;
+    if (profile == null) {
+      foundation.clear();
+      return;
+    }
+    await foundation.load(profile.id);
+  }
+
   @override
   void sessionChanged() {
     if (!signedIn) {
@@ -60,6 +101,7 @@ class DriverController extends AuthController {
       }
       if (started != session.generation) return;
       profileLoaded = true;
+      await loadFoundation();
     } finally {
       changed();
     }
@@ -68,7 +110,8 @@ class DriverController extends AuthController {
   @override
   void dispose() {
     profiles.removeListener(changed);
-    invitations.removeListener(changed);
+    invitations.removeListener(_invitationChanged);
+    foundation.removeListener(changed);
     profiles.dispose();
     invitations.dispose();
     foundation.dispose();

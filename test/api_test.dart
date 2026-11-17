@@ -21,6 +21,11 @@ http.Response ok(Json data) => http.Response(
   200,
   headers: {'content-type': 'application/json; charset=utf-8'},
 );
+http.Response okList(List<Object?> data) => http.Response(
+  jsonEncode({'succeeded': true, 'data': data}),
+  200,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);
 http.Response failure(int status) => http.Response(
   jsonEncode({'succeeded': false, 'message': 'Failure'}),
   status,
@@ -135,5 +140,67 @@ void main() {
     await assertion;
     expect(api.signedIn, isFalse);
     expect(store.value, isNull);
+  });
+  test('approved driver is guided from invitation to collaboration', () async {
+    final store = MemoryStore()..value = jsonEncode(session('old'));
+    final posts = <String>[];
+    var accepted = false;
+    final future = DateTime.now()
+        .add(const Duration(days: 1))
+        .toIso8601String();
+    final api = DriverController(
+      baseUrl: 'https://example.test',
+      store: store,
+      client: MockClient((r) async {
+        final path = r.url.path;
+        if (path == '/auth/me') return ok(session('old'));
+        if (path == '/drivers/me') {
+          return ok({
+            'id': 'd1',
+            'fullName': 'Tài xế',
+            'reviewStatus': 'Approved',
+          });
+        }
+        if (path == '/drivers/me/collaborations') {
+          return okList([
+            if (accepted)
+              {
+                'id': 'e1',
+                'organizationId': 'o1',
+                'organizationName': 'Nhà xe A',
+                'expiresAt': future,
+                'acceptedAt': '2026-11-10T00:00:00Z',
+              },
+          ]);
+        }
+        if (path == '/operator/invitations') {
+          return okList([
+            {
+              'id': 'i1',
+              'organizationId': 'o1',
+              'organizationName': 'Nhà xe A',
+              'role': 'Driver',
+              'email': 'driver@example.test',
+              'expiresAt': future,
+              'acceptedAt': accepted ? '2026-11-10T00:00:00Z' : null,
+            },
+          ]);
+        }
+        if (r.method == 'POST') {
+          posts.add(path);
+          accepted = true;
+          return ok({'id': 'e1', 'organizationId': 'o1'});
+        }
+        return okList([]);
+      }),
+    );
+    addTearDown(api.dispose);
+    await api.restore();
+    expect(api.stage, DriverStage.awaitingInvitation);
+    expect(api.foundation.openInvitationCount, 1);
+    await api.foundation.acceptInvitation('d1', 'i1');
+    expect(posts, ['/drivers/invitations/i1/accept']);
+    expect(api.stage, DriverStage.collaborating);
+    expect(api.foundation.openInvitationCount, 0);
   });
 }
