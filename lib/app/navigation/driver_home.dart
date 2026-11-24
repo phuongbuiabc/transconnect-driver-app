@@ -1,11 +1,37 @@
 import 'package:flutter/material.dart';
 import '../../features/auth/presentation/screens/email_verification_screen.dart';
 import '../../features/driver_profile/presentation/screens/driver_profile_screen.dart';
+import '../../features/boarding/data/boarding_repository.dart';
+import '../../features/boarding/presentation/controllers/boarding_controller.dart';
+import '../../features/boarding/presentation/screens/boarding_screen.dart';
+import '../../features/trips/models/trip.dart';
+import '../../features/trips/presentation/screens/trips_section.dart';
 import '../../shared/theme/app_colors.dart';
 import '../../shared/widgets/flow_steps.dart';
 import '../../shared/widgets/notice.dart';
 import '../../shared/widgets/panel.dart';
 import '../session/driver_controller.dart';
+
+Future<void> _openBoardingFor(
+  DriverController api,
+  BuildContext context,
+  Trip trip,
+) async {
+  final controller = BoardingController(
+    BoardingRepository(api.session),
+    api.boardingStore,
+    trip.id,
+  );
+  try {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BoardingScreen(controller: controller),
+      ),
+    );
+  } finally {
+    controller.dispose();
+  }
+}
 
 /// Home tab: one step-driven path from e-mail verification to collaboration.
 class DriverHome extends StatelessWidget {
@@ -33,6 +59,9 @@ class DriverHome extends StatelessWidget {
     DriverStage.awaitingInvitation => 3,
     DriverStage.collaborating => 4,
   };
+
+  void _openBoarding(BuildContext context, Trip trip) =>
+      _openBoardingFor(api, context, trip);
 
   @override
   Widget build(BuildContext context) {
@@ -106,6 +135,8 @@ class DriverHome extends StatelessWidget {
       case DriverStage.collaborating:
         final active = foundation.collaborations.where((x) => x.isActive);
         return [
+          TripsSection(controller: api.trips, onOpenBoarding: _openBoarding),
+          const SizedBox(height: 20),
           _ActionPanel(
             icon: Icons.handshake_outlined,
             title: 'Đang cộng tác',

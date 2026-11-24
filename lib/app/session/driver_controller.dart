@@ -11,6 +11,9 @@ import '../../features/invitations/data/invitation_repository.dart';
 import '../../features/invitations/presentation/controllers/invitation_controller.dart';
 import '../../features/foundation/data/foundation_repository.dart';
 import '../../features/foundation/presentation/controllers/foundation_controller.dart';
+import '../../features/boarding/data/boarding_repository.dart';
+import '../../features/trips/data/trips_repository.dart';
+import '../../features/trips/presentation/controllers/trips_controller.dart';
 
 /// Where the driver stands in onboarding; derived from server data only.
 enum DriverStage {
@@ -27,11 +30,17 @@ class DriverController extends AuthController {
   late final DriverProfileController profiles;
   late final InvitationController invitations;
   late final FoundationController foundation;
+  late final TripsController trips;
+
+  /// Danh sách vé lưu trên máy để soát khi mất sóng; xóa khi đăng xuất.
+  final BoardingStore boardingStore;
   DriverController({
     required String baseUrl,
     http.Client? client,
     TokenStore? store,
-  }) : super(
+    BoardingStore? boardingStore,
+  }) : boardingStore = boardingStore ?? SecureBoardingStore(),
+       super(
          SessionClient(
            transport: ApiClient(baseUrl: baseUrl, client: client),
            store: store ?? SecureTokenStore(),
@@ -42,6 +51,7 @@ class DriverController extends AuthController {
       ..addListener(changed);
     foundation = FoundationController(FoundationRepository(session))
       ..addListener(changed);
+    trips = TripsController(TripsRepository(session));
     invitations = InvitationController(InvitationRepository(session))
       ..addListener(_invitationChanged);
   }
@@ -83,6 +93,8 @@ class DriverController extends AuthController {
       profiles.clear();
       invitations.clear();
       foundation.clear();
+      trips.clear();
+      boardingStore.clearAll().catchError((Object _) {});
     }
     super.sessionChanged();
   }
@@ -102,6 +114,11 @@ class DriverController extends AuthController {
       if (started != session.generation) return;
       profileLoaded = true;
       await loadFoundation();
+      if (stage == DriverStage.collaborating) {
+        await trips.load();
+      } else {
+        trips.clear();
+      }
     } finally {
       changed();
     }
@@ -115,6 +132,7 @@ class DriverController extends AuthController {
     profiles.dispose();
     invitations.dispose();
     foundation.dispose();
+    trips.dispose();
     super.dispose();
   }
 }
