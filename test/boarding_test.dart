@@ -78,6 +78,18 @@ Future<SessionClient> session(
 }
 
 void main() {
+  test('boarded count includes alighted tickets only', () {
+    final m = Manifest.fromJson(
+      manifest([
+        ticket('T1', 'A01', status: 'Boarded'),
+        ticket('T2', 'A02', status: 'Alighted'),
+        ticket('T3', 'A03'),
+        ticket('T4', 'A04', status: 'NoShow'),
+      ]),
+    );
+    expect(m.boardedCount, 2);
+  });
+
   test('transitions and lookup mirror the backend rules', () {
     expect(nextStatus(actionBoard, 'NotBoarded'), 'Boarded');
     expect(nextStatus(actionBoard, 'NoShow'), 'Boarded');

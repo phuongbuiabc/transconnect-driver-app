@@ -135,7 +135,14 @@ class DriverHome extends StatelessWidget {
       case DriverStage.collaborating:
         final active = foundation.collaborations.where((x) => x.isActive);
         return [
-          TripsSection(controller: api.trips, onOpenBoarding: _openBoarding),
+          TripsSection(
+            controller: api.trips,
+            onOpenBoarding: _openBoarding,
+            localBoardedCount: (tripId) async => (await BoardingCache.load(
+              api.boardingStore,
+              tripId,
+            )).manifest?.boardedCount,
+          ),
           const SizedBox(height: 20),
           _ActionPanel(
             icon: Icons.handshake_outlined,

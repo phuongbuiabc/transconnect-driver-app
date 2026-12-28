@@ -10,11 +10,13 @@ class TripDetailScreen extends StatefulWidget {
   final TripsController controller;
   final String tripId;
   final void Function(BuildContext context, Trip trip)? onOpenBoarding;
+  final Future<int?> Function(String tripId)? localBoardedCount;
   const TripDetailScreen({
     super.key,
     required this.controller,
     required this.tripId,
     this.onOpenBoarding,
+    this.localBoardedCount,
   });
   @override
   State<TripDetailScreen> createState() => _TripDetailScreenState();
@@ -46,6 +48,28 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
         ),
       ) ==
       true;
+
+  /// Xuất bến/kết thúc: tài xế xác nhận và có thể nhập số khách thực tế.
+  /// Trả về null khi bấm Thôi; ngược lại là số khách (có thể null nếu bỏ trống).
+  Future<({int? count})?> _passengerStep(
+    Trip trip,
+    String title,
+    String text,
+  ) async {
+    int? local;
+    try {
+      local = await widget.localBoardedCount?.call(trip.id);
+    } catch (_) {
+      local = null;
+    }
+    if (!mounted) return null;
+    final suggested = suggestedPassengerText(trip.boardedCount, local);
+    return showDialog<({int? count})>(
+      context: context,
+      builder: (_) =>
+          _PassengerDialog(title: title, text: text, suggested: suggested),
+    );
+  }
 
   Future<void> _delay(Trip trip) async {
     final minutes = TextEditingController(
@@ -112,7 +136,7 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
             );
           }
           final order = c.order;
-          final blockers = trip.departBlockers(DateTime.now().toUtc());
+          final blockers = trip.departBlockers(c.now().toUtc());
           return Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 760),
@@ -201,11 +225,15 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                             onPressed: c.busy || blockers.isNotEmpty
                                 ? null
                                 : () async {
-                                    if (await _confirm(
+                                    final step = await _passengerStep(
+                                      trip,
                                       'Xuất bến?',
-                                      'Ghi nhận xe bắt đầu chạy chuyến này.',
-                                    )) {
-                                      await c.depart();
+                                      'Ghi nhận xe bắt đầu chạy chuyến này vào lệnh vận chuyển.',
+                                    );
+                                    if (step != null) {
+                                      await c.depart(
+                                        passengerCount: step.count,
+                                      );
                                     }
                                   },
                             child: const Text('Xuất bến'),
@@ -215,11 +243,15 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                             onPressed: c.busy
                                 ? null
                                 : () async {
-                                    if (await _confirm(
+                                    final step = await _passengerStep(
+                                      trip,
                                       'Kết thúc chuyến?',
-                                      'Ghi nhận chuyến đã đến điểm cuối.',
-                                    )) {
-                                      await c.complete();
+                                      'Ghi nhận chuyến đã đến điểm cuối vào lệnh vận chuyển.',
+                                    );
+                                    if (step != null) {
+                                      await c.complete(
+                                        passengerCount: step.count,
+                                      );
                                     }
                                   },
                             child: const Text('Kết thúc chuyến'),
@@ -285,4 +317,70 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
       ),
     ),
   );
+}
+
+/// Hộp thoại xuất bến/kết thúc tự giữ ô nhập: controller chỉ hủy khi hộp
+/// thoại đã đóng hẳn (sau hiệu ứng), tránh lỗi dùng controller đã hủy.
+class _PassengerDialog extends StatefulWidget {
+  final String title, text, suggested;
+  const _PassengerDialog({
+    required this.title,
+    required this.text,
+    required this.suggested,
+  });
+  @override
+  State<_PassengerDialog> createState() => _PassengerDialogState();
+}
+
+class _PassengerDialogState extends State<_PassengerDialog> {
+  late final input = TextEditingController(text: widget.suggested);
+
+  @override
+  void dispose() {
+    input.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final parsed = parsePassengerCount(input.text);
+    return AlertDialog(
+      title: Text(widget.title),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.text),
+          if (widget.suggested.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                'Gợi ý từ ${widget.suggested} vé đã soát lên xe, sửa được nếu có khách mua vé tại xe.',
+              ),
+            ),
+          TextField(
+            controller: input,
+            keyboardType: TextInputType.number,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: 'Số khách thực tế (không bắt buộc)',
+              errorText: parsed.valid ? null : 'Nhập số từ 0 đến 100.',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Thôi'),
+        ),
+        FilledButton(
+          onPressed: parsed.valid
+              ? () => Navigator.pop(context, (count: parsed.count))
+              : null,
+          child: const Text('Xác nhận'),
+        ),
+      ],
+    );
+  }
 }

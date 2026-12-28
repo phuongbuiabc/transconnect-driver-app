@@ -135,12 +135,12 @@ class TripsController extends ChangeNotifier {
     await repository.delay(trip!, minutes, reason);
     await _reloadOpen();
   });
-  Future<bool> depart() => _run(() async {
-    await repository.action(trip!, 'depart');
+  Future<bool> depart({int? passengerCount}) => _run(() async {
+    await repository.action(trip!, 'depart', passengerCount: passengerCount);
     await _reloadOpen();
   });
-  Future<bool> complete() => _run(() async {
-    await repository.action(trip!, 'complete');
+  Future<bool> complete({int? passengerCount}) => _run(() async {
+    await repository.action(trip!, 'complete', passengerCount: passengerCount);
     await _reloadOpen();
   });
 

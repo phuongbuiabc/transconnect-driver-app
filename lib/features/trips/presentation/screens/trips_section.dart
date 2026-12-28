@@ -12,10 +12,14 @@ class TripsSection extends StatefulWidget {
 
   /// Mở màn soát vé của chuyến (app lắp ghép từ feature boarding).
   final void Function(BuildContext context, Trip trip)? onOpenBoarding;
+
+  /// Số vé đã soát trong bản lưu trên máy của chuyến (feature boarding).
+  final Future<int?> Function(String tripId)? localBoardedCount;
   const TripsSection({
     super.key,
     required this.controller,
     this.onOpenBoarding,
+    this.localBoardedCount,
   });
   @override
   State<TripsSection> createState() => _TripsSectionState();
@@ -37,6 +41,7 @@ class _TripsSectionState extends State<TripsSection> {
           controller: widget.controller,
           tripId: trip.id,
           onOpenBoarding: widget.onOpenBoarding,
+          localBoardedCount: widget.localBoardedCount,
         ),
       ),
     );

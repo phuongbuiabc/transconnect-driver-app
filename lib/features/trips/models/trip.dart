@@ -15,11 +15,28 @@ const tripStatusLabels = {
 
 const orderStatusLabels = {
   'Issued': 'Chờ bạn nhận lệnh',
-  'Acknowledged': 'Đã nhận, chờ bến xác nhận xuất bến',
-  'DepartureConfirmed': 'Bến đã xác nhận xuất bến',
-  'ArrivalConfirmed': 'Bến đã xác nhận đến bến',
+  'Acknowledged': 'Đã nhận, chờ xuất bến',
+  'DepartureConfirmed': 'Đã ghi xuất bến',
+  'ArrivalConfirmed': 'Đã ghi đến nơi',
   'Revoked': 'Đã thu hồi',
 };
+
+/// Kết quả đọc ô số khách khi xuất bến/kết thúc (Q-M3-010 C: tài xế tự ghi, không còn bến xe).
+/// [valid] = false khi nhập sai; [count] = null khi bỏ trống.
+({bool valid, int? count}) parsePassengerCount(String text) {
+  final value = text.trim();
+  if (value.isEmpty) return (valid: true, count: null);
+  if (!RegExp(r'^\d{1,3}$').hasMatch(value)) return (valid: false, count: null);
+  final n = int.parse(value);
+  return n <= 100 ? (valid: true, count: n) : (valid: false, count: null);
+}
+
+/// Gợi ý điền sẵn ô số khách: số vé đã soát lên xe, lấy số lớn hơn giữa
+/// máy chủ và bản soát trên máy (có thể còn lần quét chưa gửi khi mất sóng).
+String suggestedPassengerText(int? server, int? local) {
+  final n = (server ?? 0) > (local ?? 0) ? server! : (local ?? 0);
+  return n > 0 && n <= 100 ? '$n' : '';
+}
 
 /// Backend trả giờ UTC; chuỗi thiếu hậu tố múi giờ vẫn được hiểu là UTC.
 DateTime parseUtc(String value) {
@@ -73,6 +90,9 @@ class Trip {
   final DateTime departureAt, plannedArrivalAt;
   final DateTime? actualDepartedAt, actualCompletedAt;
   final int delayMinutes, version;
+
+  /// Chỉ có ở chi tiết chuyến: số vé tổ lái đã soát lên xe (máy chủ đã nhận).
+  final int? boardedCount;
   final List<CrewMember> crew;
   final List<TripStop> stops;
   Trip.fromJson(Object? value) : this._(decodeObject(value));
@@ -99,6 +119,7 @@ class Trip {
           : null,
       delayMinutes = j['delayMinutes'] as int? ?? 0,
       version = j['version'] as int,
+      boardedCount = j['boardedCount'] as int?,
       crew = decodeList(j['crew'] ?? const [], CrewMember.fromJson),
       stops = j['stops'] == null
           ? const []

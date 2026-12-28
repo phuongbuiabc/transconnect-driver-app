@@ -120,6 +120,13 @@ class Manifest {
   final DateTime departureAt, generatedAt;
   final List<ManifestStop> stops;
   final List<ManifestTicket> tickets;
+
+  /// Vé đã soát lên xe (kể cả đã xuống), gợi ý số khách khi xuất bến/kết thúc.
+  int get boardedCount => tickets
+      .where(
+        (t) => t.boardingStatus == 'Boarded' || t.boardingStatus == 'Alighted',
+      )
+      .length;
   const Manifest({
     required this.tripId,
     required this.routeName,

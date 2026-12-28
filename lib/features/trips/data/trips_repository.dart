@@ -32,10 +32,15 @@ class TripsRepository {
     body: {'delayMinutes': minutes, 'reason': reason, 'version': trip.version},
     decode: Trip.fromJson,
   );
-  Future<Trip> action(Trip trip, String action) => session.request(
-    'POST',
-    'drivers/me/trips/${trip.id}/$action',
-    body: {'reason': null, 'version': trip.version},
-    decode: Trip.fromJson,
-  );
+  Future<Trip> action(Trip trip, String action, {int? passengerCount}) =>
+      session.request(
+        'POST',
+        'drivers/me/trips/${trip.id}/$action',
+        body: {
+          'reason': null,
+          'passengerCount': passengerCount,
+          'version': trip.version,
+        },
+        decode: Trip.fromJson,
+      );
 }

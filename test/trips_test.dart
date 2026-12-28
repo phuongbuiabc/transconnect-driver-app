@@ -9,6 +9,7 @@ import 'package:transconnect_driver_app/core/session/session_client.dart';
 import 'package:transconnect_driver_app/features/trips/data/trips_repository.dart';
 import 'package:transconnect_driver_app/features/trips/models/trip.dart';
 import 'package:transconnect_driver_app/features/trips/presentation/controllers/trips_controller.dart';
+import 'package:transconnect_driver_app/features/trips/presentation/screens/trip_detail_screen.dart';
 import 'package:transconnect_driver_app/features/trips/presentation/screens/trips_section.dart';
 import 'package:transconnect_driver_app/shared/theme/app_theme.dart';
 import 'helpers/memory_token_store.dart';
@@ -20,6 +21,7 @@ Map<String, Object?> tripJson({
   Object? order,
   String departureAt = '2026-12-01T01:00:00',
   int version = 1,
+  int? boardedCount,
 }) => {
   'id': id,
   'routeCode': 'HN-HP',
@@ -47,6 +49,7 @@ Map<String, Object?> tripJson({
     },
   ],
   'version': version,
+  'boardedCount': boardedCount,
 };
 
 final orderJson = {
@@ -111,6 +114,87 @@ void main() {
     expect(ready.departBlockers(DateTime.utc(2026, 12, 1, 0, 30)), isEmpty);
     final departed = Trip.fromJson(tripJson(status: 'Departed'));
     expect(departed.departBlockers(early), isEmpty);
+  });
+
+  test('passenger count is optional and limited to 0-100', () {
+    expect(parsePassengerCount(''), (valid: true, count: null));
+    expect(parsePassengerCount(' 18 '), (valid: true, count: 18));
+    expect(parsePassengerCount('100'), (valid: true, count: 100));
+    expect(parsePassengerCount('101').valid, false);
+    expect(parsePassengerCount('-1').valid, false);
+    expect(parsePassengerCount('2.5').valid, false);
+  });
+
+  test('passenger count suggestion uses the larger boarded count', () {
+    expect(suggestedPassengerText(null, null), '');
+    expect(suggestedPassengerText(0, 0), '');
+    expect(suggestedPassengerText(12, null), '12');
+    expect(suggestedPassengerText(12, 15), '15');
+    expect(suggestedPassengerText(15, 3), '15');
+    expect(suggestedPassengerText(120, null), '');
+    expect(Trip.fromJson(tripJson(boardedCount: 7)).boardedCount, 7);
+    expect(Trip.fromJson(tripJson()).boardedCount, isNull);
+  });
+
+  testWidgets('depart dialog is prefilled from boarded tickets and editable', (
+    tester,
+  ) async {
+    Map<String, dynamic>? body;
+    final api = await session((r) async {
+      if (r.method == 'POST') {
+        body = jsonDecode(r.body) as Map<String, dynamic>;
+        return ok(tripJson(status: 'Departed'));
+      }
+      if (r.url.path.endsWith('/transport-order')) {
+        return ok({...orderJson, 'status': 'Acknowledged'});
+      }
+      return ok(tripJson(order: {'status': 'Acknowledged'}, boardedCount: 3));
+    });
+    final c = TripsController(
+      TripsRepository(api),
+      now: () => DateTime.utc(2026, 12, 1, 0, 30),
+    );
+    addTearDown(c.dispose);
+    addTearDown(api.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: TripDetailScreen(
+          controller: c,
+          tripId: 'trip-1',
+          localBoardedCount: (_) async => 5,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Xuất bến'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Gợi ý từ 5 vé'), findsOneWidget);
+    final field = find.byType(TextField);
+    expect(tester.widget<TextField>(field).controller!.text, '5');
+    await tester.enterText(field, '6');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Xác nhận'));
+    await tester.pumpAndSettle();
+    expect(body?['passengerCount'], 6);
+  });
+
+  test('depart sends the passenger count to the backend', () async {
+    Map<String, dynamic>? body;
+    final api = await session((r) async {
+      if (r.method == 'POST') {
+        body = jsonDecode(r.body) as Map<String, dynamic>;
+        return ok(tripJson(status: 'Departed'));
+      }
+      if (r.url.path.endsWith('/transport-order')) return ok(null);
+      return ok(tripJson());
+    });
+    final c = TripsController(TripsRepository(api));
+    addTearDown(c.dispose);
+    addTearDown(api.dispose);
+    await c.open('trip-1');
+    expect(await c.depart(passengerCount: 20), true);
+    expect(body?['passengerCount'], 20);
   });
 
   test('list asks for yesterday to +14 days in Vietnam dates', () async {
