@@ -22,6 +22,7 @@ Map<String, Object?> tripJson({
   String departureAt = '2026-12-01T01:00:00',
   int version = 1,
   int? boardedCount,
+  String? reasonRequiredBefore,
 }) => {
   'id': id,
   'routeCode': 'HN-HP',
@@ -50,6 +51,7 @@ Map<String, Object?> tripJson({
   ],
   'version': version,
   'boardedCount': boardedCount,
+  'reasonRequiredBefore': reasonRequiredBefore,
 };
 
 final orderJson = {
@@ -178,6 +180,99 @@ void main() {
     await tester.pumpAndSettle();
     expect(body?['passengerCount'], 6);
   });
+
+  testWidgets(
+    'TC-DLG-001 passenger field label stays clear of the text above',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = await session((r) async {
+        if (r.url.path.endsWith('/transport-order')) {
+          return ok({...orderJson, 'status': 'Acknowledged'});
+        }
+        return ok(tripJson(order: {'status': 'Acknowledged'}, boardedCount: 3));
+      });
+      final c = TripsController(
+        TripsRepository(api),
+        now: () => DateTime.utc(2026, 12, 1, 0, 30),
+      );
+      addTearDown(c.dispose);
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(1.3)),
+            child: child!,
+          ),
+          home: TripDetailScreen(controller: c, tripId: 'trip-1'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final button = find.widgetWithText(FilledButton, 'Xuất bến');
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      final hint = tester.getRect(find.textContaining('Gợi ý từ 3 vé'));
+      final label = tester.getRect(find.textContaining('Số khách thực tế'));
+      expect(label.top, greaterThanOrEqualTo(hint.bottom));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final early in [true, false]) {
+    testWidgets('TC-EARLY driver ends a trip, early: $early', (tester) async {
+      Map<String, dynamic>? body;
+      final api = await session((r) async {
+        if (r.method == 'POST') {
+          body = jsonDecode(r.body) as Map<String, dynamic>;
+          return ok(tripJson(status: 'Completed'));
+        }
+        if (r.url.path.endsWith('/transport-order')) return ok(null);
+        return ok(
+          tripJson(
+            status: 'Departed',
+            reasonRequiredBefore: '2026-12-01T02:15:00',
+          ),
+        );
+      });
+      final c = TripsController(
+        TripsRepository(api),
+        now: () => DateTime.utc(2026, 12, 1, early ? 1 : 3),
+      );
+      addTearDown(c.dispose);
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: TripDetailScreen(controller: c, tripId: 'trip-1'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Kết thúc chuyến'));
+      await tester.pumpAndSettle();
+      final confirm = find.widgetWithText(FilledButton, 'Xác nhận');
+      if (early) {
+        expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+        final reason = find.widgetWithText(TextField, 'Lý do kết thúc sớm');
+        await tester.enterText(reason, '   ');
+        await tester.pump();
+        expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+        await tester.enterText(reason, ' Xe hỏng ');
+        await tester.pump();
+      } else {
+        expect(find.text('Lý do kết thúc sớm'), findsNothing);
+      }
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(body, isNotNull);
+      expect(body!['reason'], early ? 'Xe hỏng' : isNull);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   test('depart sends the passenger count to the backend', () async {
     Map<String, dynamic>? body;
