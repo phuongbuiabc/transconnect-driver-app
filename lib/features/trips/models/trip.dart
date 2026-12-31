@@ -93,6 +93,9 @@ class Trip {
 
   /// Chỉ có ở chi tiết chuyến: số vé tổ lái đã soát lên xe (máy chủ đã nhận).
   final int? boardedCount;
+
+  /// Kết thúc chuyến trước giờ này phải ghi lý do (Backend tính).
+  final DateTime? reasonRequiredBefore;
   final List<CrewMember> crew;
   final List<TripStop> stops;
   Trip.fromJson(Object? value) : this._(decodeObject(value));
@@ -120,6 +123,9 @@ class Trip {
       delayMinutes = j['delayMinutes'] as int? ?? 0,
       version = j['version'] as int,
       boardedCount = j['boardedCount'] as int?,
+      reasonRequiredBefore = j['reasonRequiredBefore'] is String
+          ? parseUtc(j['reasonRequiredBefore'] as String)
+          : null,
       crew = decodeList(j['crew'] ?? const [], CrewMember.fromJson),
       stops = j['stops'] == null
           ? const []

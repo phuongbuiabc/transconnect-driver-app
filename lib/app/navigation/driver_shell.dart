@@ -26,15 +26,18 @@ class _DriverShellState extends State<DriverShell> {
   String? error;
   int tab = 0;
   late final places = PlacesController(PlacesRepository(widget.api.session));
+  late final AppLifecycleListener lifecycle;
   @override
   void initState() {
     super.initState();
     widget.api.addListener(changed);
+    lifecycle = AppLifecycleListener(onResume: widget.api.resumeBoarding);
     restore();
   }
 
   @override
   void dispose() {
+    lifecycle.dispose();
     places.dispose();
     widget.api.removeListener(changed);
     super.dispose();

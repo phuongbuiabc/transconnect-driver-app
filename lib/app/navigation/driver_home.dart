@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../features/auth/presentation/screens/email_verification_screen.dart';
 import '../../features/driver_profile/presentation/screens/driver_profile_screen.dart';
 import '../../features/boarding/data/boarding_repository.dart';
-import '../../features/boarding/presentation/controllers/boarding_controller.dart';
 import '../../features/boarding/presentation/screens/boarding_screen.dart';
 import '../../features/trips/models/trip.dart';
 import '../../features/trips/presentation/screens/trips_section.dart';
@@ -17,11 +16,7 @@ Future<void> _openBoardingFor(
   BuildContext context,
   Trip trip,
 ) async {
-  final controller = BoardingController(
-    BoardingRepository(api.session),
-    api.boardingStore,
-    trip.id,
-  );
+  final controller = api.boarding.open(trip.id);
   try {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -29,7 +24,7 @@ Future<void> _openBoardingFor(
       ),
     );
   } finally {
-    controller.dispose();
+    api.boarding.close(trip.id);
   }
 }
 

@@ -213,7 +213,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       final button = find.widgetWithText(FilledButton, 'Xuất bến');
-      await tester.ensureVisible(button);
+      await tester.scrollUntilVisible(
+        button,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(button);
       await tester.pumpAndSettle();
       final hint = tester.getRect(find.textContaining('Gợi ý từ 3 vé'));

@@ -43,8 +43,18 @@ abstract class BoardingStore {
   Future<String?> read(String key);
   Future<void> write(String key, String value);
   Future<void> delete(String key);
+
+  /// Các chuyến còn lần quét chưa gửi.
+  Future<List<String>> tripsWithPending();
   Future<void> clearAll();
 }
+
+const _pendingKey = 'pending:';
+
+List<String> _pendingTrips(Iterable<String> keys) => [
+  for (final k in keys)
+    if (k.startsWith(_pendingKey)) k.substring(_pendingKey.length),
+];
 
 class SecureBoardingStore implements BoardingStore {
   static const prefix = 'boarding:';
@@ -57,6 +67,12 @@ class SecureBoardingStore implements BoardingStore {
       storage.write(key: prefix + key, value: value);
   @override
   Future<void> delete(String key) => storage.delete(key: prefix + key);
+  @override
+  Future<List<String>> tripsWithPending() async => _pendingTrips(
+    (await storage.readAll()).keys
+        .where((k) => k.startsWith(prefix))
+        .map((k) => k.substring(prefix.length)),
+  );
   @override
   Future<void> clearAll() async {
     final all = await storage.readAll();
@@ -74,6 +90,8 @@ class MemoryBoardingStore implements BoardingStore {
   Future<void> write(String key, String value) async => values[key] = value;
   @override
   Future<void> delete(String key) async => values.remove(key);
+  @override
+  Future<List<String>> tripsWithPending() async => _pendingTrips(values.keys);
   @override
   Future<void> clearAll() async => values.clear();
 }

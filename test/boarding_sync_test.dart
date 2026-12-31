@@ -178,6 +178,7 @@ void main() {
     await c.scan('T1', actionBoard);
     await pause();
     first.dispose();
+    await pause(); // để lần gửi đang dở của app cũ kết thúc
 
     server.online = true;
     final api = DriverController(
@@ -225,6 +226,8 @@ void main() {
     server.online = false;
     await c.scan('T1', actionBoard);
     sync.close('trip-1');
+    // Chờ lần gửi đầu thất bại để hẹn giờ gửi lại đã được đặt.
+    await until(() => server.attempts > 0 && c.offline);
     await session.clear();
     final attempts = server.attempts;
     server.online = true;

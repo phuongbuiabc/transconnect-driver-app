@@ -50,12 +50,14 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
       true;
 
   /// Xuất bến/kết thúc: tài xế xác nhận và có thể nhập số khách thực tế.
-  /// Trả về null khi bấm Thôi; ngược lại là số khách (có thể null nếu bỏ trống).
-  Future<({int? count})?> _passengerStep(
+  /// Kết thúc chuyến có thêm ô ghi chú, bắt buộc khi kết thúc sớm.
+  /// Trả về null khi bấm Thôi; số khách và ghi chú là null nếu bỏ trống.
+  Future<_StepResult?> _passengerStep(
     Trip trip,
     String title,
-    String text,
-  ) async {
+    String text, {
+    bool withReason = false,
+  }) async {
     int? local;
     try {
       local = await widget.localBoardedCount?.call(trip.id);
@@ -64,10 +66,19 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
     }
     if (!mounted) return null;
     final suggested = suggestedPassengerText(trip.boardedCount, local);
-    return showDialog<({int? count})>(
+    final before = trip.reasonRequiredBefore;
+    return showDialog<_StepResult>(
       context: context,
-      builder: (_) =>
-          _PassengerDialog(title: title, text: text, suggested: suggested),
+      builder: (_) => _PassengerDialog(
+        title: title,
+        text: text,
+        suggested: suggested,
+        withReason: withReason,
+        reasonRequired:
+            withReason &&
+            before != null &&
+            widget.controller.now().toUtc().isBefore(before),
+      ),
     );
   }
 
@@ -90,6 +101,7 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                 labelText: 'Số phút trễ (0 = hết trễ)',
               ),
             ),
+            const SizedBox(height: 16),
             TextField(
               controller: reason,
               maxLength: 500,
@@ -247,10 +259,12 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                                       trip,
                                       'Kết thúc chuyến?',
                                       'Ghi nhận chuyến đã đến điểm cuối vào lệnh vận chuyển.',
+                                      withReason: true,
                                     );
                                     if (step != null) {
                                       await c.complete(
                                         passengerCount: step.count,
+                                        reason: step.reason,
                                       );
                                     }
                                   },
@@ -319,14 +333,19 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
   );
 }
 
+typedef _StepResult = ({int? count, String? reason});
+
 /// Hộp thoại xuất bến/kết thúc tự giữ ô nhập: controller chỉ hủy khi hộp
 /// thoại đã đóng hẳn (sau hiệu ứng), tránh lỗi dùng controller đã hủy.
 class _PassengerDialog extends StatefulWidget {
   final String title, text, suggested;
+  final bool withReason, reasonRequired;
   const _PassengerDialog({
     required this.title,
     required this.text,
     required this.suggested,
+    this.withReason = false,
+    this.reasonRequired = false,
   });
   @override
   State<_PassengerDialog> createState() => _PassengerDialogState();
@@ -334,9 +353,11 @@ class _PassengerDialog extends StatefulWidget {
 
 class _PassengerDialogState extends State<_PassengerDialog> {
   late final input = TextEditingController(text: widget.suggested);
+  final reason = TextEditingController();
 
   @override
   void dispose() {
+    reason.dispose();
     input.dispose();
     super.dispose();
   }
@@ -344,7 +365,9 @@ class _PassengerDialogState extends State<_PassengerDialog> {
   @override
   Widget build(BuildContext context) {
     final parsed = parsePassengerCount(input.text);
+    final note = reason.text.trim();
     return AlertDialog(
+      scrollable: true,
       title: Text(widget.title),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -358,6 +381,8 @@ class _PassengerDialogState extends State<_PassengerDialog> {
                 'Gợi ý từ ${widget.suggested} vé đã soát lên xe, sửa được nếu có khách mua vé tại xe.',
               ),
             ),
+          // Nhãn nổi lên viền trên của ô nên cần khoảng trống phía trên.
+          const SizedBox(height: 16),
           TextField(
             controller: input,
             keyboardType: TextInputType.number,
@@ -367,6 +392,27 @@ class _PassengerDialogState extends State<_PassengerDialog> {
               errorText: parsed.valid ? null : 'Nhập số từ 0 đến 100.',
             ),
           ),
+          if (widget.withReason) ...[
+            const SizedBox(height: 16),
+            if (widget.reasonRequired) ...[
+              const Text(
+                'Chuyến chưa chạy được nửa thời gian dự kiến nên cần ghi lý do.',
+              ),
+              const SizedBox(height: 16),
+            ],
+            TextField(
+              controller: reason,
+              maxLength: 500,
+              minLines: 1,
+              maxLines: 3,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: widget.reasonRequired
+                    ? 'Lý do kết thúc sớm'
+                    : 'Ghi chú (không bắt buộc)',
+              ),
+            ),
+          ],
         ],
       ),
       actions: [
@@ -375,8 +421,11 @@ class _PassengerDialogState extends State<_PassengerDialog> {
           child: const Text('Thôi'),
         ),
         FilledButton(
-          onPressed: parsed.valid
-              ? () => Navigator.pop(context, (count: parsed.count))
+          onPressed: parsed.valid && !(widget.reasonRequired && note.isEmpty)
+              ? () => Navigator.pop(context, (
+                  count: parsed.count,
+                  reason: note.isEmpty ? null : note,
+                ))
               : null,
           child: const Text('Xác nhận'),
         ),

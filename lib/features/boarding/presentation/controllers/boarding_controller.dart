@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../../../../core/errors/api_exception.dart';
 import '../../data/boarding_repository.dart';
@@ -6,12 +7,15 @@ import '../../models/manifest.dart';
 /// Soát vé một chuyến, chạy được khi mất sóng:
 /// - mở: đọc bản lưu trên máy rồi tải bản mới nếu có mạng;
 /// - quét: áp dụng ngay trên máy theo quy tắc Backend, xếp vào hàng chờ;
-/// - đồng bộ: gửi hàng chờ (checkId giữ nguyên nên gửi lại không bị ghi trùng).
+/// - đồng bộ: gửi hàng chờ (checkId giữ nguyên nên gửi lại không bị ghi trùng);
+///   mất mạng hoặc máy chủ lỗi tạm thời thì tự thử lại, bị từ chối thì dừng.
 class BoardingController extends ChangeNotifier {
+  static const defaultRetryEvery = Duration(seconds: 10);
   final BoardingRepository repository;
   final BoardingStore store;
   final String tripId;
   final DateTime Function() now;
+  final Duration retryEvery;
   Manifest? manifest;
   List<PendingCheck> pending = [];
   LocalCheck? last;
@@ -22,12 +26,15 @@ class BoardingController extends ChangeNotifier {
   bool _disposed = false;
   late int _generation;
   int _epoch = 0;
+  int _opening = 0;
+  Timer? _retry;
 
   BoardingController(
     this.repository,
     this.store,
     this.tripId, {
     DateTime Function()? now,
+    this.retryEvery = defaultRetryEvery,
   }) : now = now ?? DateTime.now {
     _generation = repository.session.generation;
     repository.session.addListener(_sessionChanged);
@@ -37,6 +44,7 @@ class BoardingController extends ChangeNotifier {
     if (_generation == repository.session.generation) return;
     _generation = repository.session.generation;
     _epoch++;
+    _retry?.cancel();
     manifest = null;
     pending = [];
     last = null;
@@ -52,16 +60,46 @@ class BoardingController extends ChangeNotifier {
 
   Future<void> _save() => BoardingCache.save(store, tripId, manifest, pending);
 
+  /// Không còn gì để gửi và không đang làm gì: có thể hủy khi đã rời màn hình.
+  bool get idle => pending.isEmpty && !syncing && !loading && _opening == 0;
+
   Future<void> open() async {
-    final epoch = _epoch;
     loading = true;
     _notify();
-    final cache = await BoardingCache.load(store, tripId);
-    if (epoch != _epoch || _disposed) return;
-    manifest = cache.manifest;
-    pending = cache.pending;
-    _notify();
-    await refresh();
+    if (await _restore()) await refresh();
+  }
+
+  /// Gửi phần còn lại mà không tải lại danh sách vé.
+  Future<void> resume() async {
+    if (await _restore()) await sync();
+  }
+
+  /// Đọc bản lưu trên máy; false khi phiên đã đổi hoặc controller đã hủy.
+  Future<bool> _restore() async {
+    // Đang giữ hàng chờ trong bộ nhớ thì đó là bản mới nhất.
+    if (manifest != null || pending.isNotEmpty) return true;
+    final epoch = _epoch;
+    _opening++;
+    try {
+      final cache = await BoardingCache.load(store, tripId);
+      if (epoch != _epoch || _disposed) return false;
+      if (manifest == null && pending.isEmpty) {
+        manifest = cache.manifest;
+        pending = cache.pending;
+      }
+      _notify();
+      return true;
+    } finally {
+      _opening--;
+    }
+  }
+
+  static bool _temporary(int status) =>
+      status == 0 || status == 408 || status == 429 || status >= 500;
+
+  void _retryLater() {
+    _retry?.cancel();
+    if (!_disposed && pending.isNotEmpty) _retry = Timer(retryEvery, sync);
   }
 
   /// Tải danh sách vé mới; áp lại các lần quét chưa gửi lên bản mới.
@@ -150,6 +188,7 @@ class BoardingController extends ChangeNotifier {
   Future<void> sync() async {
     if (syncing || pending.isEmpty) return;
     final epoch = _epoch;
+    _retry?.cancel();
     syncing = true;
     _notify();
     try {
@@ -183,14 +222,19 @@ class BoardingController extends ChangeNotifier {
         await _save();
       }
       offline = false;
+      error = null;
       syncedAt = now().toUtc();
     } on ApiException catch (e) {
       if (epoch == _epoch && !_disposed) {
         offline = e.status == 0;
         if (!offline) error = e.toString();
+        if (_temporary(e.status)) _retryLater();
       }
     } catch (_) {
-      if (epoch == _epoch && !_disposed) offline = true;
+      if (epoch == _epoch && !_disposed) {
+        offline = true;
+        _retryLater();
+      }
     } finally {
       if (epoch == _epoch && !_disposed) {
         syncing = false;
@@ -203,6 +247,7 @@ class BoardingController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _epoch++;
+    _retry?.cancel();
     repository.session.removeListener(_sessionChanged);
     super.dispose();
   }

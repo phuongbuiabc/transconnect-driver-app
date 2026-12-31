@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:http/http.dart' as http;
 import '../../core/network/api_client.dart';
 import '../../core/session/session_client.dart';
@@ -12,6 +13,7 @@ import '../../features/invitations/presentation/controllers/invitation_controlle
 import '../../features/foundation/data/foundation_repository.dart';
 import '../../features/foundation/presentation/controllers/foundation_controller.dart';
 import '../../features/boarding/data/boarding_repository.dart';
+import '../../features/boarding/presentation/controllers/boarding_sync.dart';
 import '../../features/trips/data/trips_repository.dart';
 import '../../features/trips/presentation/controllers/trips_controller.dart';
 
@@ -34,6 +36,7 @@ class DriverController extends AuthController {
 
   /// Danh sách vé lưu trên máy để soát khi mất sóng; xóa khi đăng xuất.
   final BoardingStore boardingStore;
+  late final BoardingSync boarding;
   DriverController({
     required String baseUrl,
     http.Client? client,
@@ -52,6 +55,7 @@ class DriverController extends AuthController {
     foundation = FoundationController(FoundationRepository(session))
       ..addListener(changed);
     trips = TripsController(TripsRepository(session));
+    boarding = BoardingSync(BoardingRepository(session), this.boardingStore);
     invitations = InvitationController(InvitationRepository(session))
       ..addListener(_invitationChanged);
   }
@@ -85,6 +89,24 @@ class DriverController extends AuthController {
       return;
     }
     await foundation.load(profile.id);
+  }
+
+  /// Gửi vé soát lúc mất sóng còn lại trên máy, không phụ thuộc việc tải hồ sơ có lỗi hay không.
+  Future<void> resumeBoarding() async {
+    if (!signedIn) return;
+    try {
+      await boarding.resume();
+    } catch (_) {
+      // Không đọc được kho lưu trên máy: màn hình soát vé sẽ báo khi mở.
+    }
+  }
+
+  @override
+  Future<void> restore() async {
+    await session.restore();
+    if (!signedIn) return;
+    unawaited(resumeBoarding());
+    await load();
   }
 
   @override
@@ -133,6 +155,7 @@ class DriverController extends AuthController {
     invitations.dispose();
     foundation.dispose();
     trips.dispose();
+    boarding.dispose();
     super.dispose();
   }
 }
